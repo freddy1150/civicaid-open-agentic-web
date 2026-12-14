@@ -1,0 +1,51 @@
+{
+  "brand": "CivicAid Open Agentic Relief Hub",
+  "networks": [
+    {
+      "name": "civicaid_hub",
+      "front_man": "civicaid_coordinator",
+      "hocon": "./civicaid.network.json",
+      "description": "Find accessible emergency shelters, verify live supply stock, and reserve beds with explicit user consent.",
+      "tags": [
+        "agentified-website",
+        "social-good",
+        "open-agentic-web"
+      ],
+      "sample_queries": [
+        "Which shelters are wheelchair accessible and allow pets right now?",
+        "Reserve 2 beds at Harborview Community Center for Maria Chen (contact: maria@example.org).",
+        "Where can I pick up infant formula and clean water near District 3?",
+        "Check if we can coordinate a volunteer medical transport via our peer clinic network."
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": true,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [
+    "https://worldwideagenticweb.org"
+  ],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Only contacts peer agentic sites in allowed_peers after explicit visitor approval."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "civicaid_hub",
+    "front_man": "civicaid_coordinator",
+    "available": false,
+    "reason": "Static GitHub Pages bundle; browser runtime executes local site actions directly."
+  },
+  "theme": {
+    "primary": "#0f766e"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      "civicaid_hub"
+    ]
+  }
+}

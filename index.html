@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>CivicAid — Open Agentic Community Relief Hub</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1>CivicAid Relief Hub</h1>
+      <p>Open Agentic Website · Worldwide Agentic Web MVP 0.3 Conforming</p>
+    </div>
+    <div class="header-actions">
+      <a class="badge" href="./agent-manifest.json" target="_blank">agent-manifest.json</a>
+      <a class="badge" href="./civicaid.network.json" target="_blank">civicaid.network.json</a>
+      <button id="btn-byok">Configure LLM / BYOK</button>
+    </div>
+  </header>
+
+  <main>
+    <section>
+      <div class="card">
+        <h2>Live Emergency Shelters (Agent-Interactive DOM)</h2>
+        <div id="shelter-list" class="shelter-grid"></div>
+      </div>
+
+      <div class="card">
+        <h2>Community Supply Inventory</h2>
+        <table>
+          <thead><tr><th>Item</th><th>District</th><th>Hub</th><th>Units</th></tr></thead>
+          <tbody id="supply-body"></tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <h2>Active Bed Reservations</h2>
+        <table>
+          <thead><tr><th>Code</th><th>Shelter</th><th>Guest</th><th>Beds</th><th>Status</th></tr></thead>
+          <tbody id="res-body"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section>
+      <div class="card chat-box">
+        <h2>CivicAid Multi-Agent Assistant</h2>
+        <div id="sample-buttons" class="samples"></div>
+        <div id="messages" class="messages"></div>
+        <form id="chat-form" class="chat-input">
+          <input id="chat-text" type="text" placeholder="Ask about accessible shelters, supplies, or reserve beds..." required />
+          <button type="submit" class="primary">Send</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <h2>Live Agent Network &amp; Trust Boundary Trace</h2>
+        <div id="trace-log" class="trace-log"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- BYOK Modal -->
+  <div id="byok-modal" class="modal-backdrop">
+    <div class="modal">
+      <h2 style="margin-top:0">Bring Your Own LLM Key (Optional)</h2>
+      <p style="font-size:12px;color:#526266">Keys stay strictly in browser memory (never sent to peer sites). Leave blank to use the built-in zero-key grounded runtime.</p>
+      <label for="byok-url">Router Base URL (OpenAI-compatible / Otari)</label>
+      <input id="byok-url" type="url" value="https://api.otari.ai/api/v1" />
+      <label for="byok-model">Model Name</label>
+      <input id="byok-model" type="text" value="gemini-2.5-flash" />
+      <label for="byok-key">API Key</label>
+      <input id="byok-key" type="password" placeholder="sk-... (optional)" />
+      <div class="modal-actions">
+        <button id="byok-close">Cancel</button>
+        <button id="byok-save" class="primary">Save in Browser</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Explicit Consent Modal (Spec 0.3 Trust Boundary) -->
+  <div id="consent-modal" class="modal-backdrop">
+    <div class="modal">
+      <h2 style="margin-top:0;color:#d97706">Visitor Consent Required</h2>
+      <p id="consent-summary" style="font-size:13px"></p>
+      <div class="modal-actions">
+        <button id="consent-deny">Deny</button>
+        <button id="consent-allow" class="primary">Approve Action</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { createCivicAidStore } from "./site-actions.js";
+    import { AgenticWebRuntime } from "./runtime/runtime.js";
+
+    const store = createCivicAidStore();
+    const shelterList = document.getElementById("shelter-list");
+    const supplyBody = document.getElementById("supply-body");
+    const resBody = document.getElementById("res-body");
+    const messagesEl = document.getElementById("messages");
+    const traceEl = document.getElementById("trace-log");
+    const samplesEl = document.getElementById("sample-buttons");
+
+    function render(state) {
+      shelterList.innerHTML = state.shelters.map((s) => `
+        <div class="shelter ${state.highlightedShelterIds.includes(s.id) ? "highlighted" : ""}">
+          <div class="shelter-top">
+            <strong>${s.name}</strong>
+            <span class="badge">${s.beds_available} beds free</span>
+          </div>
+          <div class="shelter-meta">
+            ${s.district} · ${s.address} · Wheelchair: ${s.wheelchair_accessible ? "Yes" : "No"} · Pets: ${s.pet_friendly ? "Yes" : "No"}
+          </div>
+        </div>
+      `).join("");
+
+      supplyBody.innerHTML = state.supplies.map((s) => `
+        <tr><td>${s.item}</td><td>${s.district}</td><td>${s.hub}</td><td><strong>${s.units}</strong> (${s.status})</td></tr>
+      `).join("");
+
+      resBody.innerHTML = state.reservations.map((r) => `
+        <tr><td><code>${r.code}</code></td><td>${r.shelter_name}</td><td>${r.guest_name}</td><td>${r.beds}</td><td>${r.status}</td></tr>
+      `).join("");
+    }
+
+    function addMsg(role, who, text) {
+      const div = document.createElement("div");
+      div.className = `msg ${role}`;
+      div.innerHTML = `<span class="who">${who}</span>${text.replace(/</g, "&lt;")}`;
+      messagesEl.appendChild(div);
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+    }
+
+    function addTrace(step) {
+      const div = document.createElement("div");
+      div.className = "trace-line";
+      div.textContent = `[${step.agent}] ${step.type}${step.action ? " -> " + step.action : ""}${step.to ? " -> " + step.to : ""}`;
+      traceEl.appendChild(div);
+      traceEl.scrollTop = traceEl.scrollHeight;
+    }
+
+    function askConsent({ summary }) {
+      return new Promise((resolve) => {
+        const modal = document.getElementById("consent-modal");
+        document.getElementById("consent-summary").textContent = summary;
+        modal.classList.add("open");
+        const cleanup = (ok) => {
+          modal.classList.remove("open");
+          document.getElementById("consent-allow").onclick = null;
+          document.getElementById("consent-deny").onclick = null;
+          resolve(ok);
+        };
+        document.getElementById("consent-allow").onclick = () => cleanup(true);
+        document.getElementById("consent-deny").onclick = () => cleanup(false);
+      });
+    }
+
+    store.subscribe(render);
+    render(store.state);
+
+    const [manifest, network] = await Promise.all([
+      fetch("./agent-manifest.json").then((r) => r.json()),
+      fetch("./civicaid.network.json").then((r) => r.json()),
+    ]);
+
+    const runtime = new AgenticWebRuntime({
+      manifest,
+      network,
+      store,
+      onTrace: addTrace,
+      requestConsent: askConsent,
+    });
+
+    addMsg("agent", "civicaid_coordinator", "Loaded agent-manifest.json & civicaid.network.json in browser. Pick a sample query below or ask anything about shelters, supplies, or bed reservations.");
+
+    for (const q of manifest.networks[0].sample_queries) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.textContent = q.length > 48 ? q.slice(0, 48) + "…" : q;
+      btn.onclick = () => handleSend(q);
+      samplesEl.appendChild(btn);
+    }
+
+    async function handleSend(text) {
+      addMsg("user", "You", text);
+      try {
+        const { reply, agent } = await runtime.run(text);
+        addMsg("agent", agent, reply);
+      } catch (err) {
+        addMsg("agent", "runtime_error", String(err.message || err));
+      }
+    }
+
+    document.getElementById("chat-form").onsubmit = (e) => {
+      e.preventDefault();
+      const input = document.getElementById("chat-text");
+      const val = input.value.trim();
+      if (!val) return;
+      input.value = "";
+      handleSend(val);
+    };
+
+    const byokModal = document.getElementById("byok-modal");
+    document.getElementById("btn-byok").onclick = () => byokModal.classList.add("open");
+    document.getElementById("byok-close").onclick = () => byokModal.classList.remove("open");
+    document.getElementById("byok-save").onclick = () => {
+      runtime.configureByok({
+        baseUrl: document.getElementById("byok-url").value,
+        model: document.getElementById("byok-model").value,
+        apiKey: document.getElementById("byok-key").value,
+      });
+      byokModal.classList.remove("open");
+      addTrace({ agent: "byok_config", type: "updated", action: document.getElementById("byok-model").value });
+    };
+  </script>
+</body>
+</html>

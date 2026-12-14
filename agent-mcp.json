@@ -1,0 +1,7 @@
+{
+  "protocol": "nsdeploy-agent-mcp/v1",
+  "network": "civicaid_hub",
+  "front_man": "civicaid_coordinator",
+  "available": false,
+  "reason": "Static web bundle; local site actions run in-browser with explicit visitor consent."
+}

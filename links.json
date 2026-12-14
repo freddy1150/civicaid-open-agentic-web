@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "networks": {
+    "civicaid_hub": {
+      "peer_medical_transport": "https://worldwideagenticweb.org/agent-manifest.json"
+    }
+  }
+}

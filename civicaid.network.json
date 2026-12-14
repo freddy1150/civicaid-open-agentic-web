@@ -1,0 +1,102 @@
+{
+  "metadata": {
+    "name": "civicaid_hub",
+    "spec_profile": "worldwide-agentic-web-mvp-0.3",
+    "description": "Multi-agent community disaster relief and shelter coordination network.",
+    "sample_queries": [
+      "Which shelters are wheelchair accessible and allow pets right now?",
+      "Reserve 2 beds at Harborview Community Center for Maria Chen (contact: maria@example.org).",
+      "Where can I pick up infant formula and clean water near District 3?",
+      "Cancel reservation CA-1042."
+    ]
+  },
+  "llm_config": {
+    "model_name": "gemini-2.5-flash"
+  },
+  "max_steps": 10,
+  "tools": [
+    {
+      "name": "civicaid_coordinator",
+      "role": "front_man",
+      "instructions": "You are the CivicAid Relief Coordinator. Route shelter inquiries and bookings to shelter_dispatcher, and supply inquiries to supply_locator. Facts MUST come only from site action results. Never invent bed counts, addresses, or confirmation codes. Require explicit user confirmation before executing any write action.",
+      "tools": [
+        "shelter_dispatcher",
+        "supply_locator"
+      ]
+    },
+    {
+      "name": "shelter_dispatcher",
+      "role": "specialist",
+      "instructions": "Search shelters by accessibility, pet policy, and available beds. Highlight matching shelters on the page. Before calling website_reserve_bed or website_cancel_reservation, verify required parameters and obtain visitor consent.",
+      "tools": [
+        "website_list_shelters",
+        "website_reserve_bed",
+        "website_cancel_reservation"
+      ]
+    },
+    {
+      "name": "supply_locator",
+      "role": "specialist",
+      "instructions": "Check live community relief supply inventory (water, infant formula, medical kits, blankets) by item and district. Never invent stock numbers.",
+      "tools": [
+        "website_list_supplies"
+      ]
+    }
+  ],
+  "site_actions": [
+    {
+      "name": "website_list_shelters",
+      "effect": "read",
+      "description": "Filter emergency shelters by accessibility, pet friendliness, and minimum beds.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "wheelchair_accessible": { "type": "boolean" },
+          "pet_friendly": { "type": "boolean" },
+          "min_beds": { "type": "integer", "minimum": 1 }
+        }
+      }
+    },
+    {
+      "name": "website_list_supplies",
+      "effect": "read",
+      "description": "Search relief supply hubs by item keyword or district.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "item": { "type": "string" },
+          "district": { "type": "string" }
+        }
+      }
+    },
+    {
+      "name": "website_reserve_bed",
+      "effect": "write",
+      "requires_consent": true,
+      "description": "Reserve one or more beds at a specific shelter and update the live page state.",
+      "input_schema": {
+        "type": "object",
+        "required": ["shelter_id", "guest_name", "beds"],
+        "properties": {
+          "shelter_id": { "type": "string" },
+          "guest_name": { "type": "string" },
+          "contact": { "type": "string" },
+          "beds": { "type": "integer", "minimum": 1, "maximum": 10 }
+        }
+      }
+    },
+    {
+      "name": "website_cancel_reservation",
+      "effect": "write",
+      "requires_consent": true,
+      "description": "Cancel an existing reservation code and return beds to live inventory.",
+      "input_schema": {
+        "type": "object",
+        "required": ["code"],
+        "properties": {
+          "code": { "type": "string" }
+        }
+      }
+    }
+  ]
+}
